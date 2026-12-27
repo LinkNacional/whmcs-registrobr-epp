@@ -304,4 +304,4 @@ Atualize para `v8-lkn.1` (prefill pelo bloco `brorg`).
 
 - NIC.br / Registro.br — autores originais do módulo.
 - Todos os contribuidores listados em [graphs/contributors](https://github.com/registrobr/whmcs-registrobr-epp/graphs/contributors).
-- LinkNacional — manutenção do fork, correções e releases.
+- [LinkNacional](https://www.linknacional.com) — manutenção do fork, correções e releases.

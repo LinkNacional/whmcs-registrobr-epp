@@ -523,6 +523,59 @@ function _registrobr_isBillingError($errorMsg){
     return (strpos($msg, 'credito insuficiente') !== false || strpos($msg, 'falha na cobranca') !== false);
 }
 
+function _registrobr_appendNoteField($table, $column, $id, $text, $needle = null){
+    try {
+        $current = (string) (\WHMCS\Database\Capsule::table($table)->where('id', (int)$id)->value($column) ?? '');
+        if ($needle !== null && $needle !== '' && strpos($current, $needle) !== false) {
+            return false;
+        }
+        $new = trim($current) === '' ? $text : $current . "\n" . $text;
+        \WHMCS\Database\Capsule::table($table)->where('id', (int)$id)->update([$column => $new]);
+        return true;
+    } catch (\Throwable $e) {
+        return false;
+    }
+}
+
+function _registrobr_savePendingNotes($params, $domain, $errorMsg){
+    $domainId = (int) ($params['domainid'] ?? 0);
+    $clientId = (int) ($params['userid'] ?? 0);
+    $orderId = 0;
+    try {
+        if ($domainId <= 0) {
+            $row = \WHMCS\Database\Capsule::table('tbldomains')->where('domain', $domain)->first(['id','orderid','userid']);
+        } else {
+            $row = \WHMCS\Database\Capsule::table('tbldomains')->where('id', $domainId)->first(['id','orderid','userid']);
+        }
+        if ($row) {
+            $domainId = (int) $row->id;
+            $orderId = (int) ($row->orderid ?? 0);
+            if ($clientId <= 0) {
+                $clientId = (int) ($row->userid ?? 0);
+            }
+        }
+    } catch (\Throwable $e) {
+    }
+
+    $clean = trim(preg_replace('/\s+/', ' ', (string) $errorMsg));
+    $ticket = '';
+    if (preg_match('/ticket\s+([0-9]+)/i', $clean, $m)) {
+        $ticket = $m[1];
+    }
+    $note = '[Registro.br] Registro PENDENTE — domínio NÃO ativo: ' . substr($clean, 0, 500) . ' | ' . date('Y-m-d H:i:s');
+    $needle = $ticket !== '' ? $ticket : null;
+
+    if ($domainId > 0) {
+        _registrobr_appendNoteField('tbldomains', 'additionalnotes', $domainId, $note, $needle);
+    }
+    if ($clientId > 0) {
+        _registrobr_appendNoteField('tblclients', 'notes', $clientId, $note, $needle);
+    }
+    if ($orderId > 0) {
+        _registrobr_appendNoteField('tblorders', 'notes', $orderId, $note, $needle);
+    }
+}
+
 function _registrobr_computeBalanceStatus($code, $creditBalance, $limit){
     $code = (string)$code;
     if ($creditBalance !== null && $creditBalance !== '' && is_numeric($creditBalance)) {
@@ -753,6 +806,16 @@ function registrobr_RegisterDomain($params){
             }
         }
         
+        if (strpos($errorMsg, 'REGISTRO_PENDENTE') !== false) {
+            _registrobr_savePendingNotes($params, $domain, $errorMsg);
+            if (function_exists('logActivity')) {
+                try {
+                    logActivity('Registro.br: ' . substr($errorMsg, 0, 240));
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+
         $values["error"] = $errorMsg;
         return $values;
     }

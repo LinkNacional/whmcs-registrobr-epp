@@ -31,6 +31,11 @@ class ParserResponse {
         private $objectId;
         private $creditBalance;
         private $depositValue;
+        private $pendingDocs;
+        private $pendingDns;
+        private $releaseProc;
+        private $ticketNumberConc;
+        private $domainStatus;
                 
         #Parse xml response from epp server
         public function parse($response){
@@ -38,8 +43,8 @@ class ParserResponse {
                 $doc= new DOMDocument();
                 $doc->loadXML($response);
                 
-                $createdate = substr($doc->getElementsByTagName('crDate')->item(0)->nodeValue,0,10);
-                $exDate = substr($doc->getElementsByTagName('exDate')->item(0)->nodeValue,0,10);
+                $createdate = substr((string) ($doc->getElementsByTagName('crDate')->item(0)?->nodeValue ?? ''),0,10);
+                $exDate = substr((string) ($doc->getElementsByTagName('exDate')->item(0)?->nodeValue ?? ''),0,10);
                 
                 $holdreasons = array();
                 $i = 0;
@@ -51,20 +56,64 @@ class ParserResponse {
                 }
                 
                 
-                $this->set('coderes',$doc->getElementsByTagName('result')->item(0)->getAttribute('code'));
-                $this->set('msg',$doc->getElementsByTagName('msg')->item(0)->nodeValue);
-                $this->set('reason',$doc->getElementsByTagName('reason')->item(0)->nodeValue);
-                $this->set('id',$doc->getElementsByTagName('id')->item(0)->nodeValue);
-                $this->set('contact',$doc->getElementsByTagName('contact')->item(0)->nodeValue);
-                $this->set('clID',$doc->getElementsByTagName('clID')->item(0)->nodeValue);
-                $this->set('name',$doc->getElementsByTagName('name')->item(0)->nodeValue);
+                $this->set('coderes',$doc->getElementsByTagName('result')->item(0)?->getAttribute('code'));
+                $this->set('msg',$doc->getElementsByTagName('msg')->item(0)?->nodeValue);
+                $this->set('reason',$doc->getElementsByTagName('reason')->item(0)?->nodeValue);
+                $this->set('id',$doc->getElementsByTagName('id')->item(0)?->nodeValue);
+                $this->set('contact',$doc->getElementsByTagName('contact')->item(0)?->nodeValue);
+                $this->set('clID',$doc->getElementsByTagName('clID')->item(0)?->nodeValue);
+                $this->set('name',$doc->getElementsByTagName('name')->item(0)?->nodeValue);
                 $this->set('exDate',$exDate);
                 $this->set('crDate',$createdate);
                 $this->set('onHoldReason',$holdreasons);
                 
-                $this->set('name',$doc->getElementsByTagName('name')->item(0)->nodeValue);
-                $this->set('ticket',$doc->getElementsByTagName('ticketNumber')->item(0)->nodeValue);
-                
+                $this->set('name',$doc->getElementsByTagName('name')->item(0)?->nodeValue);
+                $this->set('ticket',$doc->getElementsByTagName('ticketNumber')->item(0)?->nodeValue);
+
+                // Status do dominio (ex.: pendingCreate) e detalhes de pendencia (brdomain)
+                $domainStatus = null;
+                foreach ($doc->getElementsByTagName('status') as $sn) {
+                    $sVal = $sn->getAttribute('s');
+                    if ($sVal !== '') {
+                        $domainStatus = $sVal;
+                        break;
+                    }
+                }
+                $pendingDocs = [];
+                foreach ($doc->getElementsByTagName('doc') as $dn) {
+                    $pendingDocs[] = [
+                        'status' => $dn->getAttribute('status'),
+                        'docType' => $dn->getElementsByTagName('docType')->item(0)?->nodeValue,
+                        'limit' => $dn->getElementsByTagName('limit')->item(0)?->nodeValue,
+                        'description' => $dn->getElementsByTagName('description')->item(0)?->nodeValue,
+                    ];
+                }
+                $pendingDns = [];
+                foreach ($doc->getElementsByTagName('dns') as $dnsn) {
+                    $pendingDns[] = [
+                        'status' => $dnsn->getAttribute('status'),
+                        'hostName' => $dnsn->getElementsByTagName('hostName')->item(0)?->nodeValue,
+                        'limit' => $dnsn->getElementsByTagName('limit')->item(0)?->nodeValue,
+                    ];
+                }
+                $releaseProc = null;
+                foreach ($doc->getElementsByTagName('releaseProc') as $rpn) {
+                    $releaseProc = [
+                        'status' => $rpn->getAttribute('status'),
+                        'limit' => $rpn->getElementsByTagName('limit')->item(0)?->nodeValue,
+                    ];
+                    break;
+                }
+                $ticketNumberConc = [];
+                foreach ($doc->getElementsByTagName('ticketNumberConc') as $tcn) {
+                    $ticketNumberConc[] = trim((string) $tcn->nodeValue);
+                }
+
+                $this->set('domainStatus',$domainStatus);
+                $this->set('pendingDocs',$pendingDocs);
+                $this->set('pendingDns',$pendingDns);
+                $this->set('releaseProc',$releaseProc);
+                $this->set('ticketNumberConc',$ticketNumberConc);
                 
                 $this->set('doc',$doc);
         }
@@ -159,17 +208,17 @@ class ParserResponse {
                 
                 
                 /* must be inherits from parser() */
-                $this->set('coderes',$doc->getElementsByTagName('result')->item(0)->getAttribute('code'));
-                $this->set('msg',$doc->getElementsByTagName('msg')->item(0)->nodeValue);
-                $this->set('reason',$doc->getElementsByTagName('reason')->item(0)->nodeValue);
-                $this->set('id',$doc->getElementsByTagName('id')->item(0)->nodeValue);
-                $this->set('contact',$doc->getElementsByTagName('contact')->item(0)->nodeValue);
-                $this->set('clID',$doc->getElementsByTagName('clID')->item(0)->nodeValue);
-                $this->set('name',$doc->getElementsByTagName('name')->item(0)->nodeValue);
+                $this->set('coderes',$doc->getElementsByTagName('result')->item(0)?->getAttribute('code'));
+                $this->set('msg',$doc->getElementsByTagName('msg')->item(0)?->nodeValue);
+                $this->set('reason',$doc->getElementsByTagName('reason')->item(0)?->nodeValue);
+                $this->set('id',$doc->getElementsByTagName('id')->item(0)?->nodeValue);
+                $this->set('contact',$doc->getElementsByTagName('contact')->item(0)?->nodeValue);
+                $this->set('clID',$doc->getElementsByTagName('clID')->item(0)?->nodeValue);
+                $this->set('name',$doc->getElementsByTagName('name')->item(0)?->nodeValue);
                 $this->set('doc',$doc);
                 /* must be inherits from parser() */
                 
-                $this->set('name',$doc->getElementsByTagName('name')->item(0)->nodeValue);
+                $this->set('name',$doc->getElementsByTagName('name')->item(0)?->nodeValue);
                 $this->set('street1',$doc->getElementsByTagName('street')->item(0)->nodeValue);
                 $this->set('street2',$doc->getElementsByTagName('street')->item(1)->nodeValue);
                 $this->set('street3',$doc->getElementsByTagName('street')->item(2)->nodeValue);

@@ -80,6 +80,33 @@ class RegistroEPPDomain extends RegistroEPP {
         #$msg = $this->errorEPP('registererrorcode',$objParser,$requestXML,$responseXML);
         
         
+        if ($coderes == '1001') {
+            $ticket = (string) ($objParser->get('ticket') ?? '');
+            $docs = $objParser->get('pendingDocs');
+            $dns = $objParser->get('pendingDns');
+            $rel = $objParser->get('releaseProc');
+            $conc = $objParser->get('ticketNumberConc');
+            $parts = [];
+            if (is_array($docs)) {
+                foreach ($docs as $d) {
+                    $parts[] = 'doc ' . ($d['docType'] ?? '') . ' ' . ($d['status'] ?? '') . ' - ' . ($d['description'] ?? '') . (($d['limit'] ?? '') !== '' ? ' (limite ' . $d['limit'] . ')' : '');
+                }
+            }
+            if (is_array($dns)) {
+                foreach ($dns as $d) {
+                    $parts[] = 'dns ' . ($d['hostName'] ?? '') . ' ' . ($d['status'] ?? '') . (($d['limit'] ?? '') !== '' ? ' (limite ' . $d['limit'] . ')' : '');
+                }
+            }
+            if (is_array($rel)) {
+                $parts[] = 'releaseProc ' . ($rel['status'] ?? '') . (($rel['limit'] ?? '') !== '' ? ' (limite ' . $rel['limit'] . ')' : '');
+            }
+            $msg = 'REGISTRO_PENDENTE: EPP 1001 (ação pendente)' . ($ticket !== '' ? ' — ticket ' . $ticket : '') . ' — ' . (empty($parts) ? 'sem detalhes' : implode('; ', $parts));
+            if (is_array($conc) && count($conc) > 0) {
+                $msg .= ' — tickets concorrentes: ' . implode(', ', $conc);
+            }
+            throw new Exception($msg);
+        }
+
         if ($coderes != '1001') {
             $msg = $this->errorEPP('registererrorcode',$objParser,$requestXML,$responseXML);                
             throw new Exception($msg);

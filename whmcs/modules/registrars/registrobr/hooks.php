@@ -260,6 +260,19 @@ class registrobrModuleWidget extends \WHMCS\Module\AbstractWidget
                 ->value('value') ?? '');
         }
 
+        // Recalcula o estado a partir do saldo armazenado e do limite atual (cobre mudança
+        // do limite no WHMCS sem esperar nova mensagem de poll). Mantém EMPTY de erro 2104.
+        if ($isMonitorActive && $balanceValue !== null && !str_starts_with($balanceState, 'EMPTY')) {
+            $limit = function_exists('_registrobr_balanceLimit') ? _registrobr_balanceLimit($moduleparams) : 300.0;
+            if ($balanceValue <= 0) {
+                $balanceState = 'EMPTY';
+            } elseif ($balanceValue <= $limit) {
+                $balanceState = 'LOW';
+            } else {
+                $balanceState = 'OK';
+            }
+        }
+
         // Se NÃO precisar reprovisionar, retorna imediatamente incluindo nossos dados!
         if ($moduleparams["ReprovisionTLDs"] == "No") {
             return array(

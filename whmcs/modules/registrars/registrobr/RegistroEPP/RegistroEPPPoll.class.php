@@ -12,6 +12,9 @@ class RegistroEPPPoll extends RegistroEPP {
     protected $objectId;
     protected $creditBalance;
     protected $depositValue;
+    protected $code;
+    protected $reason;
+    protected $ticket;
     
     public function getInfo(){
         

@@ -112,16 +112,18 @@ abstract class RegistroEPP {
             $Server = "beta.registro.br" ;
             $Certificate = ROOTDIR . '/modules/registrars/registrobr/client-pwd.pem';
             $Passphrase = "shepp";
-            $Username = $moduleparams["BetaUsername"];
-            $Password = $moduleparams["BetaPassword"];
+            $Username = html_entity_decode((string) $moduleparams["BetaUsername"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $Password = html_entity_decode((string) $moduleparams["BetaPassword"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
             
         }
         else {
             $Server = "epp.registro.br" ;
             $Certificate = $moduleparams["ProdCertificate"];
-            $Passphrase = $moduleparams["ProdPassphrase"];
-            $Username = $moduleparams["ProdUsername"];
-            $Password = $moduleparams["ProdPassword"];
+            // WHMCS pode entregar parametros com entidades HTML (ex.: & vira &amp;),
+            // o que quebra a decriptacao da chave (bad decrypt) e a autenticacao EPP.
+            $Passphrase = html_entity_decode((string) $moduleparams["ProdPassphrase"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $Username = html_entity_decode((string) $moduleparams["ProdUsername"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $Password = html_entity_decode((string) $moduleparams["ProdPassword"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
         }
 
         if (empty($Certificate)) {

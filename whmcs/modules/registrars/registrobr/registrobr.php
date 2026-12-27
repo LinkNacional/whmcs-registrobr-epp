@@ -1695,16 +1695,16 @@ function _registrobr_Selector(){
     if ($params["TestMode"] == "Beta") {
         $output["Server"] = "beta.registro.br" ;
         $output["Certificate"] = ROOTDIR . '/modules/registrars/registrobr/client-pwd.pem';
-        $output["Username"] = $params["BetaUsername"];
-        $output["Password"] = $params["BetaPassword"];
+        $output["Username"] = html_entity_decode((string) $params["BetaUsername"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $output["Password"] = html_entity_decode((string) $params["BetaPassword"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $output["Passphrase"] = "shepp";
     }
     else {
         $output["Server"] = "epp.registro.br" ;
         $output["Certificate"] = $params["ProdCertificate"];
-        $output["Username"] = $params["ProdUsername"];
-        $output["Password"] = $params["ProdPassword"];
-        $output["Passphrase"] = $params["ProdPassphrase"];
+        $output["Username"] = html_entity_decode((string) $params["ProdUsername"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $output["Password"] = html_entity_decode((string) $params["ProdPassword"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $output["Passphrase"] = html_entity_decode((string) $params["ProdPassphrase"], ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
     return $output;

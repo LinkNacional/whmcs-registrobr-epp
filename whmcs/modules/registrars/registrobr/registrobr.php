@@ -94,6 +94,13 @@ function registrobr_getConfigArray() {
             'Description' => 'Ativa os alertas de saldo via Poll e falhas de registro no Widget do painel',
             'Default' => '',
         ],
+        'BalanceWarningLimit' => [
+            'FriendlyName' => 'Limite de aviso de crédito (R$)',
+            'Type' => 'text',
+            'Size' => '10',
+            'Description' => 'Usar o mesmo valor configurado em "Limite máximo para aviso de crédito" no painel do Registro.br. Usado para calcular SALDO BAIXO a partir do creditBalance recebido no poll.',
+            'Default' => '300',
+        ],
         'PixCopiaCola' => [
             'FriendlyName' => 'Código Pix Copia e Cola',
             'Type' => 'textarea',
@@ -492,6 +499,64 @@ function _registrobr_formatDocument($doc, $type){
     return $digits;
 }
 
+function _registrobr_balanceLimit($moduleparams = null){
+    if ($moduleparams === null) {
+        $moduleparams = getregistrarconfigoptions('registrobr');
+    }
+    $v = $moduleparams['BalanceWarningLimit'] ?? '300';
+    $v = str_replace(',', '.', trim((string)$v));
+    return is_numeric($v) ? (float)$v : 300.0;
+}
+
+function _registrobr_isBillingError($errorMsg){
+    $msg = (string)$errorMsg;
+    if (strpos($msg, '2104') !== false) {
+        return true;
+    }
+    if (function_exists('iconv')) {
+        $n = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $msg);
+        if ($n !== false) {
+            $msg = $n;
+        }
+    }
+    $msg = strtolower($msg);
+    return (strpos($msg, 'credito insuficiente') !== false || strpos($msg, 'falha na cobranca') !== false);
+}
+
+function _registrobr_computeBalanceStatus($code, $creditBalance, $limit){
+    $code = (string)$code;
+    if ($creditBalance !== null && $creditBalance !== '' && is_numeric($creditBalance)) {
+        $b = (float)$creditBalance;
+        if ($b <= 0) {
+            return 'EMPTY';
+        }
+        if ($b <= $limit || $code === '300') {
+            return 'LOW';
+        }
+        return 'OK';
+    }
+    if ($code === '300') {
+        return 'LOW';
+    }
+    if (in_array($code, ['301', '302', '303'], true)) {
+        return 'OK';
+    }
+    return null;
+}
+
+function _registrobr_setBalanceStatus($status, $logPrefix = ''){
+    \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
+        ['setting' => 'RegistrobrBalanceStatus'],
+        ['value' => $status]
+    );
+    if ($logPrefix !== '' && function_exists('logActivity')) {
+        try {
+            logActivity($logPrefix);
+        } catch (\Throwable $e) {
+        }
+    }
+}
+
 function registrobr_RegisterDomain($params){
 
 
@@ -676,34 +741,22 @@ function registrobr_RegisterDomain($params){
     catch (Exception $e){
         $errorMsg = $e->getMessage();
         
-        // F0: observabilidade — registra erro EPP de cobrança (ex.: 2104) sem alterar o estado
-        if (function_exists('logActivity') && (strpos($errorMsg, '2104') !== false || stripos($errorMsg, 'cobran') !== false || stripos($errorMsg, 'insuficiente') !== false)) {
-            try {
-                logActivity('Registro.br EPP billing error: ' . substr(preg_replace('/\s+/', ' ', $errorMsg), 0, 240));
-            } catch (\Throwable $e) {
+        // Falha de cobrança do Registro.br (ex.: EPP 2104 'Falha na cobrança' / 'Crédito insuficiente')
+        if (_registrobr_isBillingError($errorMsg)) {
+            if (in_array($params['MonitorBalance'] ?? '', ['on', 'Yes'], true)) {
+                _registrobr_setBalanceStatus('EMPTY', 'Registro.br saldo status=EMPTY (erro de cobrança 2104): ' . substr(preg_replace('/\s+/', ' ', $errorMsg), 0, 200));
+            } else if (function_exists('logActivity')) {
+                try {
+                    logActivity('Registro.br EPP billing error: ' . substr(preg_replace('/\s+/', ' ', $errorMsg), 0, 240));
+                } catch (\Throwable $e) {
+                }
             }
-        }
-
-        // Injeção de Falha de Saldo: Intercepta o erro de falta de fundos no Registro.br
-        if (in_array($params['MonitorBalance'] ?? '', ['on', 'Yes'], true) && (stripos($errorMsg, 'BILLING_FAILURE') !== false || stripos($errorMsg, 'Credito insuficiente') !== false)) {
-            \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
-                ['setting' => 'RegistrobrBalanceStatus'],
-                ['value' => 'EMPTY']
-            );
         }
         
         $values["error"] = $errorMsg;
         return $values;
     }
     
-    // Auto-Healing: Se o domínio foi registrado com sucesso, zera a flag de erro no painel
-    if (in_array($params['MonitorBalance'] ?? '', ['on', 'Yes'], true)) {
-        \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
-            ['setting' => 'RegistrobrBalanceStatus'],
-            ['value' => 'OK']
-        );
-    }
-
     return array(
         'success' => true,
     );
@@ -750,32 +803,20 @@ function registrobr_RenewDomain($params){
     catch (Exception $e){
         $errorMsg = $e->getMessage();
         
-        // F0: observabilidade — registra erro EPP de cobrança (ex.: 2104) sem alterar o estado
-        if (function_exists('logActivity') && (strpos($errorMsg, '2104') !== false || stripos($errorMsg, 'cobran') !== false || stripos($errorMsg, 'insuficiente') !== false)) {
-            try {
-                logActivity('Registro.br EPP billing error: ' . substr(preg_replace('/\s+/', ' ', $errorMsg), 0, 240));
-            } catch (\Throwable $e) {
+        // Falha de cobrança do Registro.br (ex.: EPP 2104 'Falha na cobrança' / 'Crédito insuficiente')
+        if (_registrobr_isBillingError($errorMsg)) {
+            if (in_array($params['MonitorBalance'] ?? '', ['on', 'Yes'], true)) {
+                _registrobr_setBalanceStatus('EMPTY', 'Registro.br saldo status=EMPTY (erro de cobrança 2104): ' . substr(preg_replace('/\s+/', ' ', $errorMsg), 0, 200));
+            } else if (function_exists('logActivity')) {
+                try {
+                    logActivity('Registro.br EPP billing error: ' . substr(preg_replace('/\s+/', ' ', $errorMsg), 0, 240));
+                } catch (\Throwable $e) {
+                }
             }
-        }
-
-        // Injeção de Falha de Saldo: Intercepta o erro de falta de fundos no Registro.br
-        if (in_array($params['MonitorBalance'] ?? '', ['on', 'Yes'], true) && (stripos($errorMsg, 'BILLING_FAILURE') !== false || stripos($errorMsg, 'Credito insuficiente') !== false)) {
-            \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
-                ['setting' => 'RegistrobrBalanceStatus'],
-                ['value' => 'EMPTY']
-            );
         }
         
         $values["error"] = $errorMsg;
         return $values;
-    }
-
-    // Auto-Healing: Se a renovação ocorreu com sucesso, zera a flag de erro no painel
-    if (in_array($params['MonitorBalance'] ?? '', ['on', 'Yes'], true)) {
-        \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
-            ['setting' => 'RegistrobrBalanceStatus'],
-            ['value' => 'OK']
-        );
     }
 
     return array(

@@ -92,22 +92,53 @@ add_hook('AfterCronJob', 1, function($vars) {
                 }
             }
 
-            // Injeção de Monitoramento Preventivo de Saldo (Poll)
-            $strCode = (string)$code;
+            // F1: estado de saldo a partir do poll (creditBalance + limite configurado)
+            $strCode = (string)($code ?? '');
             $monitorBalance = $moduleparams['MonitorBalance'] ?? '';
-            
-            if (in_array($monitorBalance, ['on', 'Yes'], true) && in_array($strCode, ['300', '301', '302', '303'])) {
-                // 300 = Low Balance | 301, 302, 303 = Depósitos/Ajustes que restauram o saldo
-                $statusValue = ($strCode === '300') ? 'LOW' : 'OK';
-                \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
-                    ['setting' => 'RegistrobrBalanceStatus'],
-                    ['value' => $statusValue]
-                );
 
-                if (function_exists('logActivity')) {
-                    try {
-                        logActivity('Registro.br saldo status=' . $statusValue . ' code=' . $strCode . ' creditBalance=' . ($creditBalance === null || $creditBalance === false ? '' : $creditBalance));
-                    } catch (\Throwable $e) {
+            if (in_array($monitorBalance, ['on', 'Yes'], true)) {
+                $hasCreditBalance = ($creditBalance !== null && $creditBalance !== false && $creditBalance !== '' && is_numeric($creditBalance));
+
+                if ($hasCreditBalance) {
+                    \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
+                        ['setting' => 'RegistrobrBalance'],
+                        ['value' => (string)(float)$creditBalance]
+                    );
+                    \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
+                        ['setting' => 'RegistrobrBalanceAt'],
+                        ['value' => date('Y-m-d H:i:s')]
+                    );
+                }
+
+                $limit = function_exists('_registrobr_balanceLimit') ? _registrobr_balanceLimit($moduleparams) : 300.0;
+                $statusValue = function_exists('_registrobr_computeBalanceStatus')
+                    ? _registrobr_computeBalanceStatus($strCode, $hasCreditBalance ? (float)$creditBalance : null, $limit)
+                    : (($strCode === '300') ? 'LOW' : (in_array($strCode, ['301','302','303'], true) ? 'OK' : null));
+
+                if ($statusValue !== null) {
+                    $currentStatus = (string) (\WHMCS\Database\Capsule::table('tblconfiguration')
+                        ->where('setting', 'RegistrobrBalanceStatus')
+                        ->value('value') ?? '');
+
+                    if (function_exists('_registrobr_setBalanceStatus')) {
+                        _registrobr_setBalanceStatus($statusValue);
+                    } else {
+                        \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
+                            ['setting' => 'RegistrobrBalanceStatus'],
+                            ['value' => $statusValue]
+                        );
+                    }
+
+                    if ($currentStatus !== $statusValue && function_exists('logActivity')) {
+                        try {
+                            logActivity(
+                                'Registro.br saldo: ' . $currentStatus . ' -> ' . $statusValue
+                                . ' code=' . $strCode
+                                . ' creditBalance=' . ($hasCreditBalance ? $creditBalance : '')
+                                . ' limit=' . $limit
+                            );
+                        } catch (\Throwable $e) {
+                        }
                     }
                 }
             }
@@ -206,6 +237,8 @@ class registrobrModuleWidget extends \WHMCS\Module\AbstractWidget
         $isQrExternalActive = ($qrExternal === 'on' || $qrExternal === 'Yes');
         
         $balanceState = 'OK';
+        $balanceValue = null;
+        $balanceAt = '';
         
         if ($isMonitorActive) {
             $dbState = \WHMCS\Database\Capsule::table('tblconfiguration')
@@ -214,6 +247,17 @@ class registrobrModuleWidget extends \WHMCS\Module\AbstractWidget
             if ($dbState) {
                 $balanceState = $dbState;
             }
+
+            $dbBalance = \WHMCS\Database\Capsule::table('tblconfiguration')
+                ->where('setting', 'RegistrobrBalance')
+                ->value('value');
+            if ($dbBalance !== null && $dbBalance !== '' && is_numeric($dbBalance)) {
+                $balanceValue = (float) $dbBalance;
+            }
+
+            $balanceAt = (string) (\WHMCS\Database\Capsule::table('tblconfiguration')
+                ->where('setting', 'RegistrobrBalanceAt')
+                ->value('value') ?? '');
         }
 
         // Se NÃO precisar reprovisionar, retorna imediatamente incluindo nossos dados!
@@ -222,6 +266,8 @@ class registrobrModuleWidget extends \WHMCS\Module\AbstractWidget
                 'success' => true,
                 'monitor' => $isMonitorActive,
                 'balanceState' => $balanceState,
+                'balance' => $balanceValue,
+                'balanceAt' => $balanceAt,
                 'pixCode' => $pixCode,
                 'pixQrExternal' => $isQrExternalActive
             );
@@ -281,6 +327,8 @@ class registrobrModuleWidget extends \WHMCS\Module\AbstractWidget
             'success' => $success,
             'monitor' => $isMonitorActive,
             'balanceState' => $balanceState,
+            'balance' => $balanceValue,
+            'balanceAt' => $balanceAt,
             'pixCode' => $pixCode,
             'pixQrExternal' => $isQrExternalActive
         );
@@ -301,6 +349,11 @@ class registrobrModuleWidget extends \WHMCS\Module\AbstractWidget
             $html .= '<hr style="margin: 10px 0; border-color: #eee;">';
             $state = (string)($data['balanceState'] ?? 'OK');
             $needsRefill = false;
+
+            if (isset($data['balance']) && $data['balance'] !== null && $data['balance'] !== '') {
+                $balanceAtLabel = !empty($data['balanceAt']) ? ' <small style="color:#777;">(atualizado em ' . htmlspecialchars((string)$data['balanceAt'], ENT_QUOTES, 'UTF-8') . ')</small>' : '';
+                $html .= '<div style="margin-bottom:6px;"><strong>Saldo:</strong> R$ ' . number_format((float)$data['balance'], 2, ',', '.') . $balanceAtLabel . '</div>';
+            }
             
             if (str_starts_with($state, 'EMPTY')) {
                 $html .= '<span style="color: #d9534f; display: block;"><i class="fas fa-exclamation-triangle"></i> <strong>SALDO ESGOTADO</strong></span>';

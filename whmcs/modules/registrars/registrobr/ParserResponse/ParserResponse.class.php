@@ -29,6 +29,8 @@ class ParserResponse {
         private $txt;
         private $ticket;
         private $objectId;
+        private $creditBalance;
+        private $depositValue;
                 
         #Parse xml response from epp server
         public function parse($response){
@@ -110,6 +112,8 @@ class ParserResponse {
                         
                         // CORREÇÃO DO BUG: Extraindo o valor da tag <code> corretamente
                         $code = $doc->getElementsByTagName('code')->item(0)?->nodeValue;
+                        $creditBalance = $doc->getElementsByTagName('creditBalance')->item(0)?->nodeValue;
+                        $depositValue = $doc->getElementsByTagName('depositValue')->item(0)?->nodeValue;
         
                         $this->set('coderes',$coderes);
                         $this->set('msgQ',$msgQ);
@@ -119,6 +123,8 @@ class ParserResponse {
                         $this->set('reason',$reason);
                         $this->set('ticket',$ticket);
                         $this->set('objectId',$objectId);
+                        $this->set('creditBalance',$creditBalance);
+                        $this->set('depositValue',$depositValue);
                         $this->set('msg',$txt);
                         $this->set('language',$language);
                 }

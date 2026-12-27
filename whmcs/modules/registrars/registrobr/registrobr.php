@@ -676,6 +676,14 @@ function registrobr_RegisterDomain($params){
     catch (Exception $e){
         $errorMsg = $e->getMessage();
         
+        // F0: observabilidade — registra erro EPP de cobrança (ex.: 2104) sem alterar o estado
+        if (function_exists('logActivity') && (strpos($errorMsg, '2104') !== false || stripos($errorMsg, 'cobran') !== false || stripos($errorMsg, 'insuficiente') !== false)) {
+            try {
+                logActivity('Registro.br EPP billing error: ' . substr(preg_replace('/\s+/', ' ', $errorMsg), 0, 240));
+            } catch (\Throwable $e) {
+            }
+        }
+
         // Injeção de Falha de Saldo: Intercepta o erro de falta de fundos no Registro.br
         if (in_array($params['MonitorBalance'] ?? '', ['on', 'Yes'], true) && (stripos($errorMsg, 'BILLING_FAILURE') !== false || stripos($errorMsg, 'Credito insuficiente') !== false)) {
             \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(
@@ -742,6 +750,14 @@ function registrobr_RenewDomain($params){
     catch (Exception $e){
         $errorMsg = $e->getMessage();
         
+        // F0: observabilidade — registra erro EPP de cobrança (ex.: 2104) sem alterar o estado
+        if (function_exists('logActivity') && (strpos($errorMsg, '2104') !== false || stripos($errorMsg, 'cobran') !== false || stripos($errorMsg, 'insuficiente') !== false)) {
+            try {
+                logActivity('Registro.br EPP billing error: ' . substr(preg_replace('/\s+/', ' ', $errorMsg), 0, 240));
+            } catch (\Throwable $e) {
+            }
+        }
+
         // Injeção de Falha de Saldo: Intercepta o erro de falta de fundos no Registro.br
         if (in_array($params['MonitorBalance'] ?? '', ['on', 'Yes'], true) && (stripos($errorMsg, 'BILLING_FAILURE') !== false || stripos($errorMsg, 'Credito insuficiente') !== false)) {
             \WHMCS\Database\Capsule::table('tblconfiguration')->updateOrInsert(

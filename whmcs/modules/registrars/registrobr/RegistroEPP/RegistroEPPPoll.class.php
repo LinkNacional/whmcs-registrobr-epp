@@ -10,6 +10,8 @@ class RegistroEPPPoll extends RegistroEPP {
     protected $txt;
     protected $content;
     protected $objectId;
+    protected $creditBalance;
+    protected $depositValue;
     
     public function getInfo(){
         
@@ -46,8 +48,10 @@ class RegistroEPPPoll extends RegistroEPP {
         $this->set('reason',$objParser->get('reason'));
         $this->set('coderes',$objParser->get('coderes'));
         $this->set('objectId',$objParser->get('objectId'));
-                
-        $coderes = $objParser->get('coderes',$coderes);
+        $this->set('creditBalance',$objParser->get('creditBalance'));
+        $this->set('depositValue',$objParser->get('depositValue'));
+
+        $coderes = $objParser->get('coderes');
         
         if ($coderes == 'xxxx') {
             $msg = $this->errorEPP('domainnotfound',$objParser,$requestXML,$responseXML);
@@ -55,7 +59,8 @@ class RegistroEPPPoll extends RegistroEPP {
         }
         
         #build content
-        
+        $qDate = (string) ($this->get('qDate') ?? '');
+
         $content = $this->_registrobr_lang("Date").substr($qDate,0,10)." ";
         $content .= $this->_registrobr_lang("Time").substr($qDate,11,10)." UTC\n";
         $code = $this->get('code');

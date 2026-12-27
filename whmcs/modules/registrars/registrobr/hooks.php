@@ -73,6 +73,25 @@ add_hook('AfterCronJob', 1, function($vars) {
             
             logModuleCall('registrobr', 'Poll debug', $moduleparams, "msgQ ".$msgid." reason ".$reason." code ".$code." content ".$content." objectId ".$objectId);
 
+            // F0: observabilidade do poll (captura code/txt/creditBalance/depositValue para validar mapeamento)
+            $creditBalance = $objRegistroEPPPoll->get('creditBalance');
+            $depositValue = $objRegistroEPPPoll->get('depositValue');
+            $pollQDate = (string) ($objRegistroEPPPoll->get('qDate') ?? '');
+            $pollTxt = trim(preg_replace('/\s+/', ' ', (string) ($objRegistroEPPPoll->get('txt') ?? '')));
+
+            if (function_exists('logActivity')) {
+                try {
+                    logActivity(
+                        'Registro.br EPP poll: code=' . $code
+                        . ' creditBalance=' . ($creditBalance === null || $creditBalance === false ? '' : $creditBalance)
+                        . ' depositValue=' . ($depositValue === null || $depositValue === false ? '' : $depositValue)
+                        . ' qDate=' . $pollQDate
+                        . ' txt=' . substr($pollTxt, 0, 160)
+                    );
+                } catch (\Throwable $e) {
+                }
+            }
+
             // Injeção de Monitoramento Preventivo de Saldo (Poll)
             $strCode = (string)$code;
             $monitorBalance = $moduleparams['MonitorBalance'] ?? '';
@@ -84,6 +103,13 @@ add_hook('AfterCronJob', 1, function($vars) {
                     ['setting' => 'RegistrobrBalanceStatus'],
                     ['value' => $statusValue]
                 );
+
+                if (function_exists('logActivity')) {
+                    try {
+                        logActivity('Registro.br saldo status=' . $statusValue . ' code=' . $strCode . ' creditBalance=' . ($creditBalance === null || $creditBalance === false ? '' : $creditBalance));
+                    } catch (\Throwable $e) {
+                    }
+                }
             }
 
             if ($pollTicketsEnabled) {

@@ -8,6 +8,7 @@ class RegistroEPPDomain extends RegistroEPP {
     protected $regperiod;
     protected $contactIDDigits;
     protected $contactID;
+    protected $birthdate;
     protected $exDate;
     protected $crDate;
     protected $onHoldReason;
@@ -359,7 +360,14 @@ class RegistroEPPDomain extends RegistroEPP {
         $regperiod          = $this->get('regperiod');
         $contactIDDigits = $this->get('contactIDDigits');
         $contactID          = $this->get('contactID');
+        $birthdate          = $this->get('birthdate');
         $tech            = $this->get('tech');
+
+        # Registro.br: dominios com CPF exigem "<cpf> AAAA-MM-DD" no brdomain:organization
+        $organization = $contactID;
+        if (!empty($birthdate)) {
+            $organization .= ' ' . $birthdate;
+        }
         
         $addhosts = '';
          
@@ -397,7 +405,7 @@ class RegistroEPPDomain extends RegistroEPP {
             </create>
             <extension>
                 <brdomain:create xmlns:brdomain="urn:ietf:params:xml:ns:brdomain-1.0" xsi:schemaLocation="urn:ietf:params:xml:ns:brdomain-1.0 brdomain-1.0.xsd">
-                    <brdomain:organization>'.$contactID.'</brdomain:organization>
+                    <brdomain:organization>'.$organization.'</brdomain:organization>
                 </brdomain:create>
             </extension>
             <clTRID>'.mt_rand().mt_rand().'</clTRID>

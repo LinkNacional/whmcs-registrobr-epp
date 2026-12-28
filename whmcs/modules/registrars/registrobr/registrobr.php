@@ -499,6 +499,60 @@ function _registrobr_formatDocument($doc, $type){
     return $digits;
 }
 
+function _registrobr_splitOrganization($raw){
+    $raw = trim((string) $raw);
+    if ($raw === '') {
+        return array('', NULL);
+    }
+
+    # O EPP pode trazer "<documento> AAAA-MM-DD" (CPF + data de nascimento) ou so o documento.
+    if (preg_match('/^(\S+)(?:\s+(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}))?$/', $raw, $m)) {
+        $doc = $m[1];
+        $birth = isset($m[2]) ? $m[2] : NULL;
+        if ($birth !== NULL && preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $birth, $d)) {
+            $birth = $d[3].'-'.$d[2].'-'.$d[1];
+        }
+        return array($doc, $birth);
+    }
+
+    return array($raw, NULL);
+}
+
+# Normaliza a data de nascimento (DD/MM/AAAA ou AAAA-MM-DD) para Y-m-d; NULL se invalida.
+function _registrobr_parseBirthdate($value){
+    $value = trim((string) $value);
+    if ($value === '') {
+        return NULL;
+    }
+
+    $dt = NULL;
+    foreach (array('d/m/Y', 'j/n/Y', 'Y-m-d', 'd-m-Y') as $fmt) {
+        $d = DateTime::createFromFormat('!'.$fmt, $value);
+        if ($d instanceof DateTime) {
+            $errors = DateTime::getLastErrors();
+            $clean = ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0));
+            if ($clean && $d->format($fmt) === $value) {
+                $dt = $d;
+                break;
+            }
+        }
+    }
+
+    if ($dt === NULL) {
+        return NULL;
+    }
+
+    $today = new DateTime('today');
+    if ($dt > $today) {
+        return NULL;
+    }
+    if ((int) $dt->format('Y') < 1900) {
+        return NULL;
+    }
+
+    return $dt->format('Y-m-d');
+}
+
 function _registrobr_balanceLimit($moduleparams = null){
     if ($moduleparams === null) {
         $moduleparams = getregistrarconfigoptions('registrobr');
@@ -660,6 +714,7 @@ function registrobr_RegisterDomain($params){
     }
 
     $objRegistroEPPBrorg = RegistroEPPFactory::build('RegistroEPPBrorg');
+    $objRegistroEPPBrorg->set('language',$params['Language'] ?? '');
 
     if (($isCPF == FALSE) and ($isCNPJ == FALSE)) {
             $values["error"] =$objRegistroEPPBrorg->getMsgLang("cpfcnpjrequired");
@@ -671,6 +726,26 @@ function registrobr_RegisterDomain($params){
 
     $RegistrantTaxIDDigits = preg_replace("/[^0-9]/","",$RegistrantTaxID);
     $RegistrantTaxID = _registrobr_formatDocument($RegistrantTaxIDDigits, $isCPF ? 'CPF' : 'CNPJ');
+
+    # Registros novos .br com CPF exigem a data de nascimento do titular no
+    # brdomain:organization, no formato "<cpf> AAAA-MM-DD".
+    $RegistrantBirthdate = NULL;
+    if ($isCPF) {
+        $birthRaw = '';
+        foreach (array('Data de nascimento', 'Data de Nascimento', 'Birth Date') as $birthField) {
+            if (!empty($params['additionalfields'][$birthField])) {
+                $birthRaw = $params['additionalfields'][$birthField];
+                break;
+            }
+        }
+
+        $RegistrantBirthdate = _registrobr_parseBirthdate($birthRaw);
+        if ($RegistrantBirthdate === NULL) {
+            $values['error'] = $objRegistroEPPBrorg->getMsgLang('birthdaterequired');
+            logModuleCall('registrobr', 'ErroDataNascimento', array('domain' => $domain, 'documento' => $RegistrantTaxID, 'birthdate_raw' => $birthRaw), $values['error'], '', '', array('BetaPassword','ProdPassword','ProdPassphrase'));
+            return $values;
+        }
+    }
 
     $regperiod = $params["regperiod"];
 
@@ -785,6 +860,9 @@ function registrobr_RegisterDomain($params){
     $objRegistroEPPNewDomain->set('regperiod',$regperiod);
     $objRegistroEPPNewDomain->set('contactIDDigits',$RegistrantTaxIDDigits);
     $objRegistroEPPNewDomain->set('contactID',$RegistrantTaxID);
+    if ($RegistrantBirthdate !== NULL) {
+        $objRegistroEPPNewDomain->set('birthdate',$RegistrantBirthdate);
+    }
     $objRegistroEPPNewDomain->set('tech',$moduleparams['TechC']);
 
 
@@ -965,6 +1043,8 @@ function registrobr_GetContactDetails($params) {
 
 
     $RegistrantTaxID = $objRegistroEPP->get('organization');
+    # organization pode vir como "<documento> AAAA-MM-DD" (CPF + data de nascimento)
+    list($RegistrantTaxID, $RegistrantBirthdateEPP) = _registrobr_splitOrganization($RegistrantTaxID);
     # Returned CNPJ has extra zero at left
     if(isCpfValid($RegistrantTaxID)!=TRUE) {
         $RegistrantTaxID=substr($RegistrantTaxID,1);
@@ -1307,6 +1387,8 @@ function registrobr_SaveContactDetails($params) {
     $contacts = $objRegistroEPP->get('contacts');
 
     $RegistrantTaxID = $objRegistroEPP->get('organization');
+    # organization pode vir como "<documento> AAAA-MM-DD" (CPF + data de nascimento)
+    list($RegistrantTaxID, $RegistrantBirthdateEPP) = _registrobr_splitOrganization($RegistrantTaxID);
 
     foreach ($contacts as $key => $value){
         $Contacts[ucfirst($key)] = $value;

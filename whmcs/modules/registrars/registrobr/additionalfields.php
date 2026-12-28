@@ -17,6 +17,13 @@ foreach ($registrobr_GenericTLDs as &$registrobr_TLD) {
                                              "Description" => "<input type='hidden' id='cpf-cnpj-rgbr-formatter'><br /> Formato do CPF (11 d&iacutegitos) : NNN.NNN.NNN-NN <br /> Formato do CNPJ (14 d&iacutegitos) : NN.NNN.NNN/NNNN-NN",
                                              "Default" => "",
                                              "Required" => true);
+    $additionaldomainfields[$registrobr_TLD][] = array (
+                                             "Name" => "Data de nascimento",
+                                             "Type" => "text",
+                                             "Size" => "10",
+                                             "Description" => "<input type='hidden' id='birthdate-rgbr-formatter'><br /> Obrigat&oacute;rio quando o documento for CPF. Formato DD/MM/AAAA. Informe a data de nascimento do titular do CPF.",
+                                             "Default" => "",
+                                             "Required" => false);
     }
 
 foreach ($registrobr_CPFTLDs as &$registrobr_TLD) {
@@ -25,6 +32,13 @@ foreach ($registrobr_CPFTLDs as &$registrobr_TLD) {
      "Type" => "text",
      "Size" => "14",
      "Description" => "<input type='hidden' id='cpf-cnpj-rgbr-formatter'><br /> Formato do CPF (11 d&iacutegitos) : NNN.NNN.NNN-NN",
+     "Default" => "",
+     "Required" => true );
+    $additionaldomainfields[$registrobr_TLD][] = array(
+     "Name" => "Data de nascimento",
+     "Type" => "text",
+     "Size" => "10",
+     "Description" => "<input type='hidden' id='birthdate-rgbr-formatter'><br /> Obrigat&oacute;rio para CPF. Formato DD/MM/AAAA. Informe a data de nascimento do titular do CPF.",
      "Default" => "",
      "Required" => true );
     }

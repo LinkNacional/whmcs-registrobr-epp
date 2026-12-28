@@ -168,35 +168,113 @@ add_hook('AfterCronJob', 1, function($vars) {
 
 add_hook('ClientAreaFooterOutput', 1, function ($domain) {
     if (strpos($domain['currentpagelinkback'], 'cart.php?a=confdomains') !== false) {
-        // Formats the additionalfields (CPF ou CNPJ) in the client area page "/cart.php?a=confdomains".
+        // Formats the additionalfields (CPF ou CNPJ) and controls the birthdate field in "/cart.php?a=confdomains".
         echo <<<HTML
         <script type="text/javascript">
-            window.addEventListener("DOMContentLoaded", (event) => {
-                const docInput = document.getElementById('cpf-cnpj-rgbr-formatter').parentElement.firstChild
+            window.addEventListener("DOMContentLoaded", function () {
+                var docAnchors = document.querySelectorAll('input[id="cpf-cnpj-rgbr-formatter"]');
 
-                if (docInput) {
-                    docInput.maxLength = 18
-                    docInput.minLength = 14
+                function findScope(anchor) {
+                    if (anchor.closest) {
+                        var card = anchor.closest('.lkn-cd-card');
+                        if (card) {
+                            return card;
+                        }
+                    }
+                    if (docAnchors.length === 1) {
+                        return document;
+                    }
+                    var node = anchor.parentElement;
+                    while (node && node !== document.body) {
+                        if (node.querySelectorAll('input[id="cpf-cnpj-rgbr-formatter"]').length > 1) {
+                            return null;
+                        }
+                        if (node.querySelectorAll('input[id="birthdate-rgbr-formatter"]').length >= 1) {
+                            return node;
+                        }
+                        node = node.parentElement;
+                    }
+                    return null;
+                }
 
-                    docInput.addEventListener('input', e => {
-                        // Source: https://gist.github.com/marceloneppel/dd9c17a01c1a8031c760b034dad0efd9
-                        const rawValue = e.target.value.replace(/\D/g, '')
+                Array.prototype.forEach.call(docAnchors, function (anchor) {
+                    var docInput = anchor.parentElement ? anchor.parentElement.firstChild : null;
+                    var scope = findScope(anchor);
+                    var birthAnchor = scope ? scope.querySelector('input[id="birthdate-rgbr-formatter"]') : null;
+                    var birthInput = birthAnchor && birthAnchor.parentElement ? birthAnchor.parentElement.firstChild : null;
 
-                        if (rawValue.length >= 11) {
-                            if (rawValue.length === 11) {
-                                e.target.value = rawValue.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/g, "\$1.\$2.\$3-\$4")
+                    function birthContainer() {
+                        if (!birthInput) {
+                            return null;
+                        }
+                        return birthInput.closest('.form-group') || birthInput.parentElement || birthInput;
+                    }
 
-                                return
+                    function syncBirthField() {
+                        if (!docInput || !birthInput) {
+                            return;
+                        }
+                        var digits = docInput.value.replace(/\D/g, '');
+                        var isCpf = digits.length === 11;
+                        birthInput.required = isCpf;
+                        birthInput.disabled = !isCpf;
+                        var container = birthContainer();
+                        if (container) {
+                            container.style.display = isCpf ? '' : 'none';
+                        }
+                    }
+
+                    if (docInput) {
+                        docInput.maxLength = 18;
+                        docInput.minLength = 14;
+                        docInput.addEventListener('input', function (e) {
+                            // Source: https://gist.github.com/marceloneppel/dd9c17a01c1a8031c760b034dad0efd9
+                            var rawValue = e.target.value.replace(/\D/g, '');
+
+                            if (rawValue.length >= 11) {
+                                if (rawValue.length === 11) {
+                                    e.target.value = rawValue.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/g, function (m, a, b, c, d) {
+                                        return a + '.' + b + '.' + c + '-' + d;
+                                    });
+                                    syncBirthField();
+                                    return;
+                                }
+
+                                e.target.value = rawValue.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/g, function (m, a, b, c, d, f) {
+                                    return a + '.' + b + '.' + c + '/' + d + '-' + f;
+                                });
+                                syncBirthField();
+                                return;
                             }
 
-                            e.target.value = rawValue.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/g, "\$1.\$2.\$3/\$4-\$5")
+                            e.target.value = rawValue;
+                            syncBirthField();
+                        });
+                        docInput.addEventListener('change', syncBirthField);
+                        docInput.addEventListener('blur', syncBirthField);
+                        window.addEventListener('load', syncBirthField);
+                    }
 
-                            return
-                        } else {
-                            e.target.value = rawValue
-                        }
-                    })
-                }
+                    if (birthInput) {
+                        birthInput.maxLength = 10;
+                        birthInput.addEventListener('input', function (e) {
+                            var d = e.target.value.replace(/\D/g, '');
+                            if (d.length > 8) {
+                                d = d.slice(0, 8);
+                            }
+                            if (d.length > 4) {
+                                e.target.value = d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4);
+                            } else if (d.length > 2) {
+                                e.target.value = d.slice(0, 2) + '/' + d.slice(2);
+                            } else {
+                                e.target.value = d;
+                            }
+                        });
+                    }
+
+                    syncBirthField();
+                    window.addEventListener('load', syncBirthField);
+                });
             });
         </script>
 HTML;

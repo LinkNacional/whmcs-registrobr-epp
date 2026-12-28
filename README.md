@@ -4,7 +4,7 @@ Módulo **registrar** (registrador) para **WHMCS 9+ / PHP 8.3+** que integra a r
 
 > Fork mantido pela [LinkNacional](https://github.com/LinkNacional) a partir do repositório oficial [registrobr/whmcs-registrobr-epp](https://github.com/registrobr/whmcs-registrobr-epp). Enquanto os PRs no upstream não são revisados, as correções e releases são publicados aqui: [Releases do fork](https://github.com/LinkNacional/whmcs-registrobr-epp/releases).
 
-- Release atual: [v8-lkn.1](https://github.com/LinkNacional/whmcs-registrobr-epp/releases/tag/v8-lkn.1)
+- Release atual: [v8-lkn.2](https://github.com/LinkNacional/whmcs-registrobr-epp/releases/tag/v8-lkn.2)
 - Roadmap e estado das pendências: [issue #6](https://github.com/LinkNacional/whmcs-registrobr-epp/issues/6)
 
 ---
@@ -66,8 +66,8 @@ Além do ciclo de vida do domínio, o módulo cobre:
 
 ### Contatos
 - Preenchimento dos dados do contato a partir do bloco de **organização (`brorg:info`)**, com fallback campo a campo quando o `contact:info` voltar vazio (endereço, estado, CEP, telefone e e-mail).
-- Envio de **CPF/CNPJ no formato canônico** exigido pelo EPP (só dígitos).
-- Validação de CPF/CNPJ (`isCpfValid.php`, `isCnpjValid.php`).
+- Envio de **CPF/CNPJ no formato canônico** exigido pelo EPP (CPF numérico; CNPJ numérico e **CNPJ alfanumérico** do novo formato).
+- Validação de CPF/CNPJ (`isCpfValid.php`, `isCnpjValid.php`), incluindo CNPJ alfanumérico (12 posições `[0-9A-Z]` + 2 DVs).
 
 ### Operação e suporte
 - **EPP Poll** processado no hook `AfterCronJob` (sem cron extra): consome a fila de mensagens do Registro.br.
@@ -260,7 +260,12 @@ Quando o EPP devolver `organization` como `CPF AAAA-MM-DD` (ex.: em `domain:info
 
 ## Correções incluídas neste fork
 
-Resumo do que já está no release [v8-lkn.1](https://github.com/LinkNacional/whmcs-registrobr-epp/releases/tag/v8-lkn.1) (base `f6db48f`):
+Resumo do que está no release [v8-lkn.2](https://github.com/LinkNacional/whmcs-registrobr-epp/releases/tag/v8-lkn.2) (base `c31040b`):
+- **Data de nascimento para CPF**: `RegisterDomain` exige a data (DD/MM/AAAA) e envia `<brdomain:organization>CPF AAAA-MM-DD</brdomain:organization>`; bloqueia antes do EPP quando CPF sem data válida; `GetContactDetails`/`SaveContactDetails` separam documento e data de `organization`.
+- **CNPJ alfanumérico**: `isCnpjValid` aceita o novo formato (12 posições `[0-9A-Z]` + 2 DVs numéricos, cálculo `ord()-48`), `isCpfValid` rejeita letras, helpers de documento preservam letras no `contactIDDigits`.
+- **Limpeza**: removido código legado não usado (`taxpayerID` do poll, `validateCPF`/`validateCNPJ`).
+
+Resumo do que já estava no release [v8-lkn.1](https://github.com/LinkNacional/whmcs-registrobr-epp/releases/tag/v8-lkn.1) (base `f6db48f`):
 
 - **Credenciais com caracteres especiais (upstream #99)**: `html_entity_decode` em `ProdPassphrase`, `ProdPassword`, `ProdUsername`, `BetaPassword`, `BetaUsername` e `_registrobr_Selector()` — resolve falha do tipo `bad decrypt` / erro de autenticação EPP com `&`, `<`, `>`, aspas.
 - **EPP 1001 ≠ sucesso**: criação pendente tratada como `pendingCreate`, com notas em domínio/cliente/pedido.

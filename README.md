@@ -201,13 +201,24 @@ O arquivo `additionalfields.php` adiciona, por TLD, o campo de documento exigido
 
 No carrinho (`cart.php?a=confdomains`), um hook aplica a **máscara** `NNN.NNN.NNN-NN` (CPF) ou `NN.NNN.NNN/NNNN-NN` (CNPJ) conforme o número de dígitos digitado.
 
+### Data de nascimento (CPF)
+O Registro.br exige a **data de nascimento do titular** na criação de domínios quando o documento é **CPF** (`<brdomain:organization>CPF AAAA-MM-DD</brdomain:organization>`). O módulo adiciona o campo **Data de nascimento** (formato `DD/MM/AAAA`):
+
+- TLDs **só CPF** e genéricos: campo aparece no carrinho; no genérico ele só é exigido quando o documento digitado tem 11 dígitos (CPF). TLDs de CNPJ não pedem data.
+- No `cart.php?a=confdomains`, o hook do módulo mostra/exige o campo quando o CPF é digitado, aplica a máscara `DD/MM/AAAA` e o esconde quando é CNPJ.
+- Sem data válida com CPF, o registro é bloqueado antes de chamar o EPP com a mensagem `birthdaterequired`.
+
+> Em WHMCS 9, os campos adicionais do domínio são lidos de `resources/domains/additionalfields.php` (arquivo de override — não editar `dist.additionalfields.php`). Se o seu WHMCS já tem os campos `.br` definidos no `dist` e você não quer rodar o `install.sh` inteiro (duplicaria os campos de CPF/CNPJ), adicione apenas o campo **Data de nascimento** no override para os TLDs de CPF e genéricos.
+
+Quando o EPP devolver `organization` como `CPF AAAA-MM-DD` (ex.: em `domain:info`/`brorg:info`), o módulo separa documento e data antes de validar/mascarar (não quebra a tela de contatos).
+
 ---
 
 ## Como funciona o registro de domínio
 
-1. O cliente informa o domínio e o **CPF/CNPJ** no carrinho.
+1. O cliente informa o domínio, o **CPF/CNPJ** e a **data de nascimento** (quando CPF) no carrinho.
 2. Na ativação do pedido, o WHMCS chama o módulo (`RegisterDomain`).
-3. O módulo autentica no EPP, consulta/cria a **organização** (`brorg:info` / `brorg:create`), associa os contatos e envia `domain:create` com os nameservers.
+3. O módulo autentica no EPP, consulta/cria a **organização** (`brorg:info` / `brorg:create`), associa os contatos e envia `domain:create` com os nameservers (e, para CPF, `<brdomain:organization>CPF AAAA-MM-DD</brdomain:organization>`).
 4. Se o Registro.br responder `1000` → domínio registrado normalmente.
 5. Se responder **`1001`** (pendente) → o domínio fica como **`pendingCreate`**, com notas no domínio, no cliente e no pedido; o WHMCS **não** considera o domínio ativo até a confirmação (que chega pelo EPP Poll).
 6. Mensagens do Registro.br (confirmações, pendências, crédito) chegam pela fila **EPP Poll**, processada pelo cron do WHMCS no hook `AfterCronJob`, e podem virar **tickets de suporte**.
@@ -262,6 +273,9 @@ Itens ainda pendentes do milestone 2 do upstream estão listados na [issue #6](h
 ---
 
 ## Solução de problemas
+
+**Domínio .br com CPF ficou pendente / erro de data de nascimento**
+O Registro.br passou a exigir a data de nascimento do titular do CPF na criação do domínio. Verifique se o campo **Data de nascimento** está disponível no checkout (em WHMCS 9: `resources/domains/additionalfields.php`) e se o pedido foi feito após a atualização para esta versão do módulo. Pedidos anteriores à atualização não têm a data gravada; os valores do perfil do cliente não são usados automaticamente.
 
 **`bad decrypt` ou falha de login EPP com senha contendo `&`, `<`, `>`**
 Atualize para o release `v8-lkn.1` ou mais recente (correção do upstream #99).

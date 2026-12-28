@@ -519,11 +519,7 @@ function _registrobr_whmcsTickets($code,$msgid,$reason,$content,$objRegistroEPPP
         case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9': case '10': case '11': case '12': case '13': case '14': case '15': case '16': case '17': case '18': case '20': case '107': case '108': case '304': case '305':
             $domain = $objRegistroEPPPoll->get('objectId');
             break;
-        case '100': case '101': case '102': case '103': case '106':
-            $taxpayerID = $objRegistroEPPPoll->get('objectId');
-            break;
     }
-    $taxpayerID=preg_replace("/[^0-9]/","",$taxpayerID);
 
     if (in_array($code,array('300','302','303','305'))==TRUE) {
         $issue["priority"] = "High";

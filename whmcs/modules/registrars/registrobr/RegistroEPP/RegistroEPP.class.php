@@ -21,26 +21,6 @@ abstract class RegistroEPP {
     abstract protected function getInfo();
     //abstract protected function create();
     
-    
-    public function validateCPF($cpf = null){
-        require_once ('isCpfValid.php');
-        
-        # Returned CNPJ has extra zero at left
-        if(isCpfValid($cpf)!=TRUE) {
-            $cpf=substr($cpf,1);
-        }
-        
-        $cpfDigits = preg_replace("/[^0-9]/","",$cpf);
-        $cpfformatdo = $cpf; //formatar cpf corretamente
-        
-        return array($cpfformatado,$cpfDigits);
-    }
-    public function validateCNPJ($cnpj = null){
-        require_once ('isCnpjValid.php');
-    
-    
-    }
-    
     public function get($key){
         if (property_exists($this, $key)) {
             return $this->$key;

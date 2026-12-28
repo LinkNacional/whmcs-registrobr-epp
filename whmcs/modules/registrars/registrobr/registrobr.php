@@ -455,17 +455,30 @@ function registrobr_SaveNameservers($params) {
 }
 
 
+# Identificador do documento (CPF numerico 11 ou CNPJ numerico/alfanumerico 14) sem mascara,
+# em maiusculas. Trata o zero a esquerda extra que o Registro.br devolve em CNPJ (15 posicoes).
+function _registrobr_documentId($doc){
+    $id = strtoupper(preg_replace('/[^0-9A-Za-z]/', '', (string) $doc));
+    if (strlen($id) === 15 && $id[0] === '0' && isCnpjValid(substr($id,1))) {
+        $id = substr($id,1);
+    }
+    return $id;
+}
+
 # Normaliza o documento do titular (CPF/CNPJ) para o formato canonico do Registro.br.
-# A regra de validacao (isCpfValid/isCnpjValid) permanece intacta: aqui so se
-# identifica o tipo e evita o TypeError quando a entrada nao tem digito nenhum.
+# Aceita CPF numerico e CNPJ numerico ou alfanumerico (novo formato).
 function _registrobr_documentType($doc){
     $doc = (string) $doc;
-    $digits = preg_replace('/[^0-9]/', '', $doc);
+    $id = _registrobr_documentId($doc);
 
-    # isCpfValid()/isCnpjValid() fazem count() sobre o array de digitos; string sem
-    # digito gera TypeError no PHP 8. Barra aqui e devolve "desconhecido".
-    if ($digits === '') {
+    if ($id === '') {
         return NULL;
+    }
+    if (strlen($id) === 11 && ctype_digit($id)) {
+        return isCpfValid($id) ? 'CPF' : NULL;
+    }
+    if (strlen($id) === 14) {
+        return isCnpjValid($id) ? 'CNPJ' : NULL;
     }
     if (isCpfValid($doc)) {
         return 'CPF';
@@ -478,25 +491,20 @@ function _registrobr_documentType($doc){
 }
 
 # Formato canonico exigido no EPP (brorg:organization / brdomain:organization).
-# Idempotente: aceita documento cru ou ja mascarado, 11/14/15 digitos (o Registro.br
+# Idempotente: aceita documento cru ou ja mascarado, 11/14/15 posicoes (o Registro.br
 # devolve CNPJ com zero a esquerda, ver GetContactDetails).
 function _registrobr_formatDocument($doc, $type){
-    $digits = preg_replace('/[^0-9]/', '', (string) $doc);
+    $id = _registrobr_documentId($doc);
 
-    if ($type === 'CPF' && strlen($digits) === 11) {
-        return substr($digits,0,3).'.'.substr($digits,3,3).'.'.substr($digits,6,3).'-'.substr($digits,9,2);
+    if ($type === 'CPF' && strlen($id) === 11 && ctype_digit($id)) {
+        return substr($id,0,3).'.'.substr($id,3,3).'.'.substr($id,6,3).'-'.substr($id,9,2);
     }
 
-    if ($type === 'CNPJ') {
-        if (strlen($digits) === 15) {
-            $digits = substr($digits,1);
-        }
-        if (strlen($digits) === 14) {
-            return substr($digits,0,2).'.'.substr($digits,2,3).'.'.substr($digits,5,3).'/'.substr($digits,8,4).'-'.substr($digits,12,2);
-        }
+    if ($type === 'CNPJ' && strlen($id) === 14) {
+        return substr($id,0,2).'.'.substr($id,2,3).'.'.substr($id,5,3).'/'.substr($id,8,4).'-'.substr($id,12,2);
     }
 
-    return $digits;
+    return $id;
 }
 
 function _registrobr_splitOrganization($raw){
@@ -724,7 +732,7 @@ function registrobr_RegisterDomain($params){
             return $values;
     }
 
-    $RegistrantTaxIDDigits = preg_replace("/[^0-9]/","",$RegistrantTaxID);
+    $RegistrantTaxIDDigits = _registrobr_documentId($RegistrantTaxID);
     $RegistrantTaxID = _registrobr_formatDocument($RegistrantTaxIDDigits, $isCPF ? 'CPF' : 'CNPJ');
 
     # Registros novos .br com CPF exigem a data de nascimento do titular no
@@ -1045,11 +1053,9 @@ function registrobr_GetContactDetails($params) {
     $RegistrantTaxID = $objRegistroEPP->get('organization');
     # organization pode vir como "<documento> AAAA-MM-DD" (CPF + data de nascimento)
     list($RegistrantTaxID, $RegistrantBirthdateEPP) = _registrobr_splitOrganization($RegistrantTaxID);
-    # Returned CNPJ has extra zero at left
-    if(isCpfValid($RegistrantTaxID)!=TRUE) {
-        $RegistrantTaxID=substr($RegistrantTaxID,1);
-    };
-    $RegistrantTaxIDDigits = preg_replace("/[^0-9]/","",$RegistrantTaxID);
+    $RegistrantTaxIDDigits = _registrobr_documentId($RegistrantTaxID);
+    $RegistrantDocType = _registrobr_documentType($RegistrantTaxIDDigits);
+    $RegistrantTaxID = _registrobr_formatDocument($RegistrantTaxIDDigits, $RegistrantDocType);
 
     try {
         #Get info about the brorg
@@ -1394,12 +1400,9 @@ function registrobr_SaveContactDetails($params) {
         $Contacts[ucfirst($key)] = $value;
     }
 
-    # Returned CNPJ has extra zero at left
-    if(isCpfValid($RegistrantTaxID)!=TRUE) {
-        $RegistrantTaxID=substr($RegistrantTaxID,1);
-    };
-
-    $RegistrantTaxIDDigits = preg_replace("/[^0-9]/","",$RegistrantTaxID);
+    $RegistrantTaxIDDigits = _registrobr_documentId($RegistrantTaxID);
+    $RegistrantDocType = _registrobr_documentType($RegistrantTaxIDDigits);
+    $RegistrantTaxID = _registrobr_formatDocument($RegistrantTaxIDDigits, $RegistrantDocType);
 
     try {
         #Get info about the brorg

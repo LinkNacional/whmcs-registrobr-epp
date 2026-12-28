@@ -19,6 +19,7 @@
      
      function isCpfValid($cpf)
          {
+            if (preg_match('/[A-Za-z]/', (string) $cpf)) { return false; }
             //Etapa 1: Cria um array com apenas os digitos numéricos, isso permite receber o cpf em diferentes formatos como "000.000.000-00", "00000000000", "000 000 000 00" etc...
             $j=0;
             for($i=0; $i<(strlen($cpf)); $i++)
